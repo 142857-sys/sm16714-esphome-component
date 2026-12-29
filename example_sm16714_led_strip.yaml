@@ -2,13 +2,15 @@ esphome:
   name: starry-sky
   friendly_name: Starry Sky Light
 
+# 修正：ESP32-C3 SuperMini 必须用新版 esp32 写法
 esp32:
   board: esp32-c3-devkitm-1
   variant: esp32c3
   framework:
-    type: esp-idf
+    type: arduino   # 老RMT组件用 arduino(ESP-IDF 4.4) 最稳，避免IDF5报错
 
 logger:
+  level: DEBUG
 
 api:
   encryption:
@@ -26,20 +28,93 @@ wifi:
 
 captive_portal:
 
+web_server:
+  port: 80
+
+# 修正：引入你 Fork 的组件仓库
 external_components:
-  - source:
-      type: git
-      url: https://github.com/142857-sys/SM16714-esphome-component
-      path: components
+  - source: github://142857-sys/SM16714-esphome-component@main
     components: [ sm16714_led_strip ]
 
 light:
   - platform: sm16714_led_strip
-    id: starry_sky_light
-    pin: GPIO4
-    num_leds: 60          # 按实际 SM16714P 芯片/灯板块数改
-    name: "Starry Sky W"
-    current_white: 31     # W 增益拉满
+    id: led_strip
+    pin: GPIO4              # 接灯板 DI
+    num_leds: 60            # 改成实际 SM16714P 芯片/灯板块数
+    name: "SM16714 RGBW Strip"
+
+    max_refresh_rate: 50ms
+
+    # 只开 W 白光，RGB 全部关闭
     current_red: 0
     current_green: 0
     current_blue: 0
+    current_white: 31       # W 通道拉满，解决之前极暗
+
+    color_correct: [100%, 100%, 100%, 100%]
+    gamma_correct: 2.8
+
+    effects:
+      # 白光闪烁（注意：原版 twinkle/random/fireworks 会随机出RGB颜色，RGB电流为0会看不见，所以改成白光随机闪）
+      - addressable_lambda:
+          name: "White Twinkle"
+          update_interval: 32ms
+          lambda: |-
+            for (int i = 0; i < it.size(); i++) {
+              if (random_float() < 0.05f) {
+                it[i] = Color(0.0f, 0.0f, 0.0f, 1.0f);
+              } else {
+                float w = it[i].w * 0.88f;
+                if (w < 0.02f) w = 0.0f;
+                it[i] = Color(0.0f, 0.0f, 0.0f, w);
+              }
+            }
+
+      # 白光流星（拖尾）
+      - addressable_lambda:
+          name: "White Meteor"
+          update_interval: 50ms
+          lambda: |-
+            static uint32_t last_step = 0;
+            static int head = 0;
+            uint32_t now = millis();
+            for (int i = 0; i < it.size(); i++) {
+              float w = it[i].w * 0.88f;
+              if (w < 0.015f) w = 0.0f;
+              it[i] = Color(0.0f, 0.0f, 0.0f, w);
+            }
+            if (now - last_step > 120) {
+              last_step = now;
+              it[head] = Color(0.0f, 0.0f, 0.0f, 1.0f);
+              head = (head + 1) % it.size();
+            }
+
+      # 白光呼吸
+      - addressable_lambda:
+          name: "White Breathe"
+          update_interval: 32ms
+          lambda: |-
+            float level = (sin(millis() / 1000.0f) + 1.0f) / 2.0f;
+            for (int i = 0; i < it.size(); i++) {
+              it[i] = Color(0.0f, 0.0f, 0.0f, level);
+            }
+
+# 如果接实体按键再启用；C3 SuperMini 默认不接可保持注释
+# binary_sensor:
+#   - platform: gpio
+#     pin:
+#       number: GPIO0
+#       mode: INPUT_PULLUP
+#       inverted: true
+#     name: "Effect Button"
+
+sensor:
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+  - platform: uptime
+    name: "Uptime"
+
+switch:
+  - platform: restart
+    name: "Restart Device"
