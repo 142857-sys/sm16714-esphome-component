@@ -16,7 +16,7 @@ api:
     key: "fJ4kR9tW2yLpZ7xN3mQvB8cS1dG5hJ6kL0aP4eR2tY8="
 
 ota:
-  password: "12345678"
+  - platform: esphome
 
 wifi:
   ssid: "CMCC-bERa"
@@ -27,7 +27,6 @@ wifi:
 
 captive_portal:
 
-# 关键：使用本仓库里的 components 目录，不联网拉外部组件
 external_components:
   - source:
       type: local
@@ -38,16 +37,15 @@ light:
   - platform: sm16714_led_strip
     id: led_strip
     pin: GPIO4
-    num_leds: 60          # 改成实际 SM16714P 芯片/灯板块数
+    num_leds: 60
     name: "Starry Sky W"
 
     max_refresh_rate: 50ms
 
-    # 关闭 RGB，只留 W
     current_red: 0
     current_green: 0
     current_blue: 0
-    current_white: 31     # W 通道最大电流
+    current_white: 31
 
     color_correct: [100%, 100%, 100%, 100%]
     gamma_correct: 2.8
@@ -83,6 +81,15 @@ light:
               last_step = now;
               it[head] = Color(0.0f, 0.0f, 0.0f, 1.0f);
               head = (head + 1) % it.size();
+            }
+
+      - addressable_lambda:
+          name: "White Breathe"
+          update_interval: 32ms
+          lambda: |-
+            float level = (sin(millis() / 1000.0f) + 1.0f) / 2.0f;
+            for (int i = 0; i < it.size(); i++) {
+              it[i] = Color(0.0f, 0.0f, 0.0f, level);
             }
 
 sensor:
