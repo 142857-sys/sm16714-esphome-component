@@ -33,5 +33,6 @@ jobs:
         with:
           name: starry-sky-firmware
           path: |
-            .esphome/build/*/.pioenvs/*/firmware.factory.bin
-            .esphome/build/*/.pioenvs/*/firmware.bin
+            .esphome/build/*/build/firmware.factory.bin
+            .esphome/build/*/build/firmware.ota.bin
+            .esphome/build/*/build/firmware.bin
