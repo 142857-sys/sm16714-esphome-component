@@ -17,6 +17,7 @@ api:
 
 ota:
   - platform: esphome
+    password: "12345678"
 
 wifi:
   ssid: "CMCC-bERa"
@@ -57,11 +58,11 @@ light:
           lambda: |-
             for (int i = 0; i < it.size(); i++) {
               if (random_float() < 0.05f) {
-                it[i] = Color(0.0f, 0.0f, 0.0f, 1.0f);
+                it[i].set_white(1.0f);
               } else {
-                float w = it[i].w * 0.88f;
+                float w = it[i].get_white() * 0.88f;
                 if (w < 0.02f) w = 0.0f;
-                it[i] = Color(0.0f, 0.0f, 0.0f, w);
+                it[i].set_white(w);
               }
             }
 
@@ -73,13 +74,13 @@ light:
             static int head = 0;
             uint32_t now = millis();
             for (int i = 0; i < it.size(); i++) {
-              float w = it[i].w * 0.88f;
+              float w = it[i].get_white() * 0.88f;
               if (w < 0.015f) w = 0.0f;
-              it[i] = Color(0.0f, 0.0f, 0.0f, w);
+              it[i].set_white(w);
             }
             if (now - last_step > 120) {
               last_step = now;
-              it[head] = Color(0.0f, 0.0f, 0.0f, 1.0f);
+              it[head].set_white(1.0f);
               head = (head + 1) % it.size();
             }
 
@@ -89,7 +90,7 @@ light:
           lambda: |-
             float level = (sin(millis() / 1000.0f) + 1.0f) / 2.0f;
             for (int i = 0; i < it.size(); i++) {
-              it[i] = Color(0.0f, 0.0f, 0.0f, level);
+              it[i].set_white(level);
             }
 
 sensor:
