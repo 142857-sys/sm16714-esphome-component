@@ -57,7 +57,7 @@ external_components:
 globals:
   - id: rgb_enabled
     type: bool
-    restore_value: true
+    restore_value: false
     initial_value: 'true'
 
 light:
@@ -68,6 +68,7 @@ light:
     name: "Starry Sky W"
     max_refresh_rate: 25ms
 
+    # 四通道全部保留最大电流，保证RGBW全开亮度
     current_red: 31
     current_green: 31
     current_blue: 31
@@ -103,18 +104,18 @@ light:
             }
 
             for (int i = 0; i < 7; i++) {
-              float b = 0.0f;
+              uint8_t b = 0;
               if (meteor_head >= 0) {
                 int dist = meteor_head - i;
-                if (dist == 0) b = 1.0f;
-                else if (dist == 1) b = 0.55f;
-                else if (dist == 2) b = 0.25f;
-                else if (dist == 3) b = 0.08f;
+                if (dist == 0) b = 255;
+                else if (dist == 1) b = 140;
+                else if (dist == 2) b = 64;
+                else if (dist == 3) b = 20;
               }
-              it[i] = Color(0.0f, 0.0f, 0.0f, b);
+              it[i] = Color(0, 0, 0, b);
             }
 
-            // ===== 第8颗（索引7）：慢闪 1.0~2.5秒切换一次 =====
+            // ===== 第8颗：慢闪 1.0~2.5秒切换 =====
             static uint32_t last_flick7 = 0;
             static bool state7 = true;
             if (now - last_flick7 >= (uint32_t)(1000.0f + random_float() * 1500.0f)) {
@@ -122,7 +123,7 @@ light:
               state7 = !state7;
             }
 
-            // ===== 第9颗（索引8）：保持 0.45~1.2秒切换一次 =====
+            // ===== 第9颗：保持 0.45~1.2秒切换 =====
             static uint32_t last_flick8 = 0;
             static bool state8 = false;
             if (now - last_flick8 >= (uint32_t)(450.0f + random_float() * 750.0f)) {
@@ -130,8 +131,8 @@ light:
               state8 = !state8;
             }
 
-            it[7] = Color(0.0f, 0.0f, 0.0f, state7 ? 1.0f : 0.0f);
-            it[8] = Color(0.0f, 0.0f, 0.0f, state8 ? 1.0f : 0.0f);
+            it[7] = Color(0, 0, 0, state7 ? 255 : 0);
+            it[8] = Color(0, 0, 0, state8 ? 255 : 0);
 
             // ===== 第10-12颗：呼吸 =====
             float t = now / 1000.0f;
@@ -139,20 +140,21 @@ light:
               float phase = t * 1.1f + (i - 9) * 0.35f;
               float breath = (sin(phase) + 1.0f) * 0.5f;
               breath = breath * breath;
-              it[i] = Color(0.0f, 0.0f, 0.0f, breath);
+              uint8_t w = (uint8_t)(38.0f + breath * 217.0f);
+              it[i] = Color(0, 0, 0, w);
             }
 
-            // ===== 第13-17颗：常亮，可用开关切换 RGB 开/关 =====
+            // ===== 第13-17颗：常亮，默认RGBW全开；开关可切换 =====
             for (int i = 12; i <= 16 && i < it.size(); i++) {
               if (id(rgb_enabled)) {
-                it[i] = Color(1.0f, 1.0f, 1.0f, 1.0f); // RGBW全开
+                it[i] = Color(255, 255, 255, 255); // RGBW全开，最大亮度
               } else {
-                it[i] = Color(0.0f, 0.0f, 0.0f, 1.0f); // 只保留W
+                it[i] = Color(0, 0, 0, 255);       // 只保留W满亮
               }
             }
 
             for (int i = 17; i < it.size(); i++) {
-              it[i] = Color(0.0f, 0.0f, 0.0f, 0.0f);
+              it[i] = Color(0, 0, 0, 0);
             }
 
 sensor:
@@ -167,7 +169,7 @@ switch:
     name: "13-17 RGB Switch"
     id: rgb_mode_switch
     optimistic: true
-    restore_mode: RESTORE_DEFAULT_ON
+    restore_mode: ALWAYS_ON
     on_turn_on:
       - globals.set:
           id: rgb_enabled
