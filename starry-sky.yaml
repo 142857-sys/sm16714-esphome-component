@@ -29,11 +29,22 @@ ota:
 wifi:
   ssid: "CMCC-bERa"
   password: "tmnhdpxp"
+
+  # 降低发射功率，解决 ESP32-C3 的 Auth Expired 握手失败
+  output_power: 8.5dB
+
+  # 固定静态 IP，避免 DHCP 租约导致反复断连
+  manual_ip:
+    static_ip: 192.168.1.22
+    gateway: 192.168.1.1
+    subnet: 255.255.255.0
+    dns1: 192.168.1.1
+
   ap:
     ssid: "Starry-Sky-Fallback"
     password: "12345678"
 
-# 禁用 ESP32-C3 的 IPv6，解决 API 连接失败
+# 禁用 IPv6，避免 API 连接异常
 network:
   enable_ipv6: false
 
