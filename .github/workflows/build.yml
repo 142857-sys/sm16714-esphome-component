@@ -24,6 +24,45 @@ jobs:
           python -m pip install --upgrade pip
           pip install esphome
 
+      - name: Patch SM16714 current control order
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("components/sm16714_led_strip/sm16714_led_strip.cpp")
+          text = p.read_text(encoding="utf-8")
+
+          # 查找并替换 current_control 赋值块
+          pat = re.compile(r"uint32_t\s+current_control\s*=\s*.*?;", re.S)
+          m = pat.search(text)
+          if not m:
+              # 打印相关行方便排查
+              for i, line in enumerate(text.splitlines(), 1):
+                  if "current_" in line or "current_control" in line:
+                      print(f"{i}: {line}")
+              raise SystemExit("未找到 current_control 赋值块")
+
+          use_this = "this->" in m.group(0)
+
+          if use_this:
+              new_block = """uint32_t current_control = 0;
+            current_control |= (uint32_t)(this->current_white_ & 0x1F) << 15;
+            current_control |= (uint32_t)(this->current_blue_ & 0x1F) << 10;
+            current_control |= (uint32_t)(this->current_green_ & 0x1F) << 5;
+            current_control |= (uint32_t)(this->current_red_ & 0x1F);"""
+          else:
+              new_block = """uint32_t current_control = 0;
+            current_control |= (uint32_t)(current_white & 0x1F) << 15;
+            current_control |= (uint32_t)(current_blue & 0x1F) << 10;
+            current_control |= (uint32_t)(current_green & 0x1F) << 5;
+            current_control |= (uint32_t)(current_red & 0x1F);"""
+
+          text2 = text[:m.start()] + new_block + text[m.end():]
+          p.write_text(text2, encoding="utf-8")
+          print("已修正电流控制顺序为 W << 15, B << 10, G << 5, R")
+          PY
+
       - name: Compile firmware
         run: |
           esphome compile starry-sky.yaml
