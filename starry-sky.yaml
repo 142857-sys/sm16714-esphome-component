@@ -29,12 +29,14 @@ ota:
 wifi:
   ssid: "CMCC-bERa"
   password: "tmnhdpxp"
-
   output_power: 8.5dB
 
-  # 断网不重启，保证离线热点一直可用
+  # 断网不重启
   reboot_timeout: 0s
-  ap_timeout: 0s
+
+  # 常开热点模式：连上路由器时也保持 AP 开启
+  ap_mode: always_on
+  post_connect_roaming: false
 
   manual_ip:
     static_ip: 192.168.1.22
@@ -49,7 +51,6 @@ wifi:
 network:
   enable_ipv6: false
 
-# 本地网页控制：离线手机连热点访问 http://192.168.4.1
 web_server:
   port: 80
   version: 3
@@ -99,7 +100,6 @@ light:
               meteor_head++;
               if (meteor_head >= 10) {
                 meteor_head = -1;
-                // 冷却随机 6~12 秒
                 next_meteor_start = now + 6000 + (uint32_t)(random_float() * 6000);
               }
             }
