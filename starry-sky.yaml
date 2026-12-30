@@ -31,11 +31,13 @@ wifi:
   password: "tmnhdpxp"
   output_power: 8.5dB
   reboot_timeout: 0s
+
   manual_ip:
     static_ip: 192.168.1.22
     gateway: 192.168.1.1
     subnet: 255.255.255.0
     dns1: 192.168.1.1
+
   ap:
     ssid: "Starry-Sky-Fallback"
     password: "12345678"
@@ -60,11 +62,14 @@ light:
     pin: GPIO4
     num_leds: 17
     name: "Starry Sky W"
+
     max_refresh_rate: 25ms
+
     current_red: 31
     current_green: 31
     current_blue: 31
     current_white: 31
+
     color_correct: [100%, 100%, 100%, 100%]
     gamma_correct: 1.0
 
@@ -75,7 +80,7 @@ light:
           lambda: |-
             uint32_t now = millis();
 
-            // 第1-7颗：0.9秒流星 + 6~12秒冷却
+            // 第1-7颗：0.9秒流星 + 6~12秒随机冷却
             static uint32_t last_meteor_step = 0;
             static uint32_t next_meteor_start = 0;
             static int meteor_head = -1;
@@ -109,7 +114,7 @@ light:
               it[i].set_white(b);
             }
 
-            // 第8-9颗：随机闪烁
+            // 第8-9颗：一快一慢随机闪烁
             static uint32_t last_flick7 = 0;
             static bool state7 = true;
             if (now - last_flick7 >= (uint32_t)(80.0f + random_float() * 270.0f)) {
@@ -134,7 +139,7 @@ light:
             it[8].set_blue(0.0f);
             it[8].set_white(state8 ? 1.0f : 0.0f);
 
-            // 第10-12颗：呼吸
+            // 第10-12颗：呼吸频率闪烁
             float t = now / 1000.0f;
             for (int i = 9; i <= 11; i++) {
               float phase = t * 1.1f + (i - 9) * 0.35f;
