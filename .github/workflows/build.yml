@@ -28,39 +28,34 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           p = Path("components/sm16714_led_strip/sm16714_led_strip.cpp")
-          text = p.read_text(encoding="utf-8")
+          lines = p.read_text(encoding="utf-8").splitlines()
 
-          # 查找并替换 current_control 赋值块
-          pat = re.compile(r"uint32_t\s+current_control\s*=\s*.*?;", re.S)
-          m = pat.search(text)
-          if not m:
-              # 打印相关行方便排查
-              for i, line in enumerate(text.splitlines(), 1):
-                  if "current_" in line or "current_control" in line:
-                      print(f"{i}: {line}")
-              raise SystemExit("未找到 current_control 赋值块")
+          out = []
+          i = 0
+          patched = False
 
-          use_this = "this->" in m.group(0)
+          while i < len(lines):
+              if "uint32_t current_control = 0;" in lines[i]:
+                  out.append("uint32_t current_control = 0;")
+                  out.append("current_control |= (uint32_t)(this->current_white_ & 0x1F) << 15;")
+                  out.append("current_control |= (uint32_t)(this->current_blue_  & 0x1F) << 10;")
+                  out.append("current_control |= (uint32_t)(this->current_green_ & 0x1F) << 5;")
+                  out.append("current_control |= (uint32_t)(this->current_red_   & 0x1F);")
+                  i += 1
+                  while i < len(lines) and "current_control |=" in lines[i]:
+                      i += 1
+                  patched = True
+              else:
+                  out.append(lines[i])
+                  i += 1
 
-          if use_this:
-              new_block = """uint32_t current_control = 0;
-            current_control |= (uint32_t)(this->current_white_ & 0x1F) << 15;
-            current_control |= (uint32_t)(this->current_blue_ & 0x1F) << 10;
-            current_control |= (uint32_t)(this->current_green_ & 0x1F) << 5;
-            current_control |= (uint32_t)(this->current_red_ & 0x1F);"""
-          else:
-              new_block = """uint32_t current_control = 0;
-            current_control |= (uint32_t)(current_white & 0x1F) << 15;
-            current_control |= (uint32_t)(current_blue & 0x1F) << 10;
-            current_control |= (uint32_t)(current_green & 0x1F) << 5;
-            current_control |= (uint32_t)(current_red & 0x1F);"""
+          if not patched:
+              raise SystemExit("未找到 current_control 块")
 
-          text2 = text[:m.start()] + new_block + text[m.end():]
-          p.write_text(text2, encoding="utf-8")
-          print("已修正电流控制顺序为 W << 15, B << 10, G << 5, R")
+          p.write_text("\n".join(out) + "\n", encoding="utf-8")
+          print("已修正为 W-B-G-R，并使用 this->current_xxx_ 成员变量")
           PY
 
       - name: Compile firmware
