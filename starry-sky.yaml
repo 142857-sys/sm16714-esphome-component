@@ -31,13 +31,11 @@ wifi:
   password: "tmnhdpxp"
   output_power: 8.5dB
   reboot_timeout: 0s
-
   manual_ip:
     static_ip: 192.168.1.22
     gateway: 192.168.1.1
     subnet: 255.255.255.0
     dns1: 192.168.1.1
-
   ap:
     ssid: "Starry-Sky-Fallback"
     password: "12345678"
@@ -56,13 +54,18 @@ external_components:
       path: components
     components: [ sm16714_led_strip ]
 
+globals:
+  - id: rgb_enabled
+    type: bool
+    restore_value: true
+    initial_value: 'true'
+
 light:
   - platform: sm16714_led_strip
     id: led_strip
     pin: GPIO4
     num_leds: 17
     name: "Starry Sky W"
-
     max_refresh_rate: 25ms
 
     current_red: 31
@@ -80,7 +83,7 @@ light:
           lambda: |-
             uint32_t now = millis();
 
-            // 第1-7颗：0.9秒流星 + 6~12秒随机冷却
+            // ===== 第1-7颗：0.9秒流星 + 6~12秒冷却 =====
             static uint32_t last_meteor_step = 0;
             static uint32_t next_meteor_start = 0;
             static int meteor_head = -1;
@@ -108,20 +111,18 @@ light:
                 else if (dist == 2) b = 0.25f;
                 else if (dist == 3) b = 0.08f;
               }
-              it[i].set_red(0.0f);
-              it[i].set_green(0.0f);
-              it[i].set_blue(0.0f);
-              it[i].set_white(b);
+              it[i] = Color(0.0f, 0.0f, 0.0f, b);
             }
 
-            // 第8-9颗：一快一慢随机闪烁
+            // ===== 第8颗（索引7）：慢闪 1.0~2.5秒切换一次 =====
             static uint32_t last_flick7 = 0;
             static bool state7 = true;
-            if (now - last_flick7 >= (uint32_t)(80.0f + random_float() * 270.0f)) {
+            if (now - last_flick7 >= (uint32_t)(1000.0f + random_float() * 1500.0f)) {
               last_flick7 = now;
               state7 = !state7;
             }
 
+            // ===== 第9颗（索引8）：保持 0.45~1.2秒切换一次 =====
             static uint32_t last_flick8 = 0;
             static bool state8 = false;
             if (now - last_flick8 >= (uint32_t)(450.0f + random_float() * 750.0f)) {
@@ -129,41 +130,29 @@ light:
               state8 = !state8;
             }
 
-            it[7].set_red(0.0f);
-            it[7].set_green(0.0f);
-            it[7].set_blue(0.0f);
-            it[7].set_white(state7 ? 1.0f : 0.0f);
+            it[7] = Color(0.0f, 0.0f, 0.0f, state7 ? 1.0f : 0.0f);
+            it[8] = Color(0.0f, 0.0f, 0.0f, state8 ? 1.0f : 0.0f);
 
-            it[8].set_red(0.0f);
-            it[8].set_green(0.0f);
-            it[8].set_blue(0.0f);
-            it[8].set_white(state8 ? 1.0f : 0.0f);
-
-            // 第10-12颗：呼吸频率闪烁
+            // ===== 第10-12颗：呼吸 =====
             float t = now / 1000.0f;
             for (int i = 9; i <= 11; i++) {
               float phase = t * 1.1f + (i - 9) * 0.35f;
               float breath = (sin(phase) + 1.0f) * 0.5f;
               breath = breath * breath;
-              it[i].set_red(0.0f);
-              it[i].set_green(0.0f);
-              it[i].set_blue(0.0f);
-              it[i].set_white(breath);
+              it[i] = Color(0.0f, 0.0f, 0.0f, breath);
             }
 
-            // 第13-17颗：常亮，RGBW全开
+            // ===== 第13-17颗：常亮，可用开关切换 RGB 开/关 =====
             for (int i = 12; i <= 16 && i < it.size(); i++) {
-              it[i].set_red(1.0f);
-              it[i].set_green(1.0f);
-              it[i].set_blue(1.0f);
-              it[i].set_white(1.0f);
+              if (id(rgb_enabled)) {
+                it[i] = Color(1.0f, 1.0f, 1.0f, 1.0f); // RGBW全开
+              } else {
+                it[i] = Color(0.0f, 0.0f, 0.0f, 1.0f); // 只保留W
+              }
             }
 
             for (int i = 17; i < it.size(); i++) {
-              it[i].set_red(0.0f);
-              it[i].set_green(0.0f);
-              it[i].set_blue(0.0f);
-              it[i].set_white(0.0f);
+              it[i] = Color(0.0f, 0.0f, 0.0f, 0.0f);
             }
 
 sensor:
@@ -174,5 +163,19 @@ sensor:
     name: "Uptime"
 
 switch:
+  - platform: template
+    name: "13-17 RGB Switch"
+    id: rgb_mode_switch
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_on:
+      - globals.set:
+          id: rgb_enabled
+          value: 'true'
+    on_turn_off:
+      - globals.set:
+          id: rgb_enabled
+          value: 'false'
+
   - platform: restart
     name: "Restart Device"
