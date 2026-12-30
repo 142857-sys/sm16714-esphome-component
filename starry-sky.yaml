@@ -1,182 +1,68 @@
-esphome:
-  name: starry-sky
-  friendly_name: Starry Sky Light
-  on_boot:
-    priority: 600
-    then:
-      - light.turn_on:
-          id: led_strip
-          brightness: 100%
-          effect: "Starfield Combo"
+name: Build ESPHome Firmware
 
-esp32:
-  board: esp32-c3-devkitm-1
-  variant: esp32c3
-  framework:
-    type: arduino
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'starry-sky.yaml'
+      - '.github/workflows/build.yml'
 
-logger:
-  level: DEBUG
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-api:
-  encryption:
-    key: "fJ4kR9tW2yLpZ7xN3mQvB8cS1dG5hJ6kL0aP4eR2tY8="
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
 
-ota:
-  - platform: esphome
-    password: "12345678"
+      - name: Install ESPHome
+        run: |
+          python -m pip install --upgrade pip
+          pip install esphome
 
-wifi:
-  ssid: "CMCC-bERa"
-  password: "tmnhdpxp"
+      - name: Patch SM16714 current control order
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
 
-  output_power: 8.5dB
+          p = Path("components/sm16714_led_strip/sm16714_led_strip.cpp")
+          text = p.read_text(encoding="utf-8")
 
-  # 断网不重启，保证离线热点可用
-  reboot_timeout: 0s
+          # 查找 current_control 的赋值块
+          pat = re.compile(r"uint32_t\s+current_control\s*=\s*.*?;", re.S)
+          m = pat.search(text)
+          if not m:
+              raise SystemExit("未找到 current_control 声明块")
 
-  manual_ip:
-    static_ip: 192.168.1.22
-    gateway: 192.168.1.1
-    subnet: 255.255.255.0
-    dns1: 192.168.1.1
+          # 统一使用 this-> 成员变量，保留当前文件风格
+          new_block = """uint32_t current_control = 0;
+            current_control |= (uint32_t)(this->current_white_ & 0x1F) << 15;
+            current_control |= (uint32_t)(this->current_blue_  & 0x1F) << 10;
+            current_control |= (uint32_t)(this->current_green_ & 0x1F) << 5;
+            current_control |= (uint32_t)(this->current_red_   & 0x1F);"""
 
-  ap:
-    ssid: "Starry-Sky-Fallback"
-    password: "12345678"
-    # 断网后 10 秒启动热点（放在 ap 块内，不能放 wifi 顶层）
-    ap_timeout: 10s
+          text2 = text[:m.start()] + new_block + text[m.end():]
+          p.write_text(text2, encoding="utf-8")
+          print("已修正电流控制顺序为 W << 15, B << 10, G << 5, R (使用 this-> 成员)")
+          PY
 
-network:
-  enable_ipv6: false
+      - name: Compile firmware
+        run: |
+          esphome compile starry-sky.yaml
 
-web_server:
-  port: 80
-  version: 3
+      - name: Collect firmware files
+        run: |
+          mkdir -p output
+          find .esphome -type f -name "firmware*.bin" -exec cp -v {} output/ \;
+          ls -la output
 
-external_components:
-  - source:
-      type: local
-      path: components
-    components: [ sm16714_led_strip ]
-
-light:
-  - platform: sm16714_led_strip
-    id: led_strip
-    pin: GPIO4
-    num_leds: 17
-    name: "Starry Sky W"
-
-    max_refresh_rate: 25ms
-
-    current_red: 31
-    current_green: 31
-    current_blue: 31
-    current_white: 31
-
-    color_correct: [100%, 100%, 100%, 100%]
-    gamma_correct: 1.0
-
-    effects:
-      - addressable_lambda:
-          name: "Starfield Combo"
-          update_interval: 20ms
-          lambda: |-
-            uint32_t now = millis();
-
-            // ===== 第1-7颗（索引0-6，共7颗）：0.9秒流星 + 6~12秒冷却 =====
-            static uint32_t last_meteor_step = 0;
-            static uint32_t next_meteor_start = 0;
-            static int meteor_head = -1;
-
-            if (meteor_head < 0) {
-              if (now >= next_meteor_start) {
-                meteor_head = 0;
-                last_meteor_step = now;
-              }
-            } else if (now - last_meteor_step >= 90) { // 90ms一步，10步约0.9秒
-              last_meteor_step = now;
-              meteor_head++;
-              if (meteor_head >= 10) {
-                meteor_head = -1;
-                next_meteor_start = now + 6000 + (uint32_t)(random_float() * 6000);
-              }
-            }
-
-            for (int i = 0; i < 7; i++) {
-              float b = 0.0f;
-              if (meteor_head >= 0) {
-                int dist = meteor_head - i;
-                if (dist == 0) b = 1.0f;
-                else if (dist == 1) b = 0.55f;
-                else if (dist == 2) b = 0.25f;
-                else if (dist == 3) b = 0.08f;
-              }
-              it[i].set_red(0.0f);
-              it[i].set_green(0.0f);
-              it[i].set_blue(0.0f);
-              it[i].set_white(b);
-            }
-
-            // ===== 第8-9颗（索引7-8）：随机闪烁，一快一慢交错 =====
-            static uint32_t last_flick7 = 0;
-            static bool state7 = true;
-            if (now - last_flick7 >= (uint32_t)(80.0f + random_float() * 270.0f)) {
-              last_flick7 = now;
-              state7 = !state7;
-            }
-
-            static uint32_t last_flick8 = 0;
-            static bool state8 = false;
-            if (now - last_flick8 >= (uint32_t)(450.0f + random_float() * 750.0f)) {
-              last_flick8 = now;
-              state8 = !state8;
-            }
-
-            it[7].set_red(0.0f);
-            it[7].set_green(0.0f);
-            it[7].set_blue(0.0f);
-            it[7].set_white(state7 ? 1.0f : 0.0f);
-
-            it[8].set_red(0.0f);
-            it[8].set_green(0.0f);
-            it[8].set_blue(0.0f);
-            it[8].set_white(state8 ? 1.0f : 0.0f);
-
-            // ===== 第10-12颗（索引9-11）：随呼吸频率缓慢闪 =====
-            float t = now / 1000.0f;
-            for (int i = 9; i <= 11; i++) {
-              float phase = t * 1.1f + (i - 9) * 0.35f;
-              float breath = (sin(phase) + 1.0f) * 0.5f;
-              breath = breath * breath;
-              it[i].set_red(0.0f);
-              it[i].set_green(0.0f);
-              it[i].set_blue(0.0f);
-              it[i].set_white(breath);
-            }
-
-            // ===== 第13-17颗（索引12-16）：常亮，RGBW全开 =====
-            for (int i = 12; i <= 16 && i < it.size(); i++) {
-              it[i].set_red(1.0f);
-              it[i].set_green(1.0f);
-              it[i].set_blue(1.0f);
-              it[i].set_white(1.0f);
-            }
-
-            for (int i = 17; i < it.size(); i++) {
-              it[i].set_red(0.0f);
-              it[i].set_green(0.0f);
-              it[i].set_blue(0.0f);
-              it[i].set_white(0.0f);
-            }
-
-sensor:
-  - platform: wifi_signal
-    name: "WiFi Signal"
-    update_interval: 60s
-  - platform: uptime
-    name: "Uptime"
-
-switch:
-  - platform: restart
-    name: "Restart Device"
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: starry-sky-firmware
+          path: output/*
