@@ -33,6 +33,10 @@ wifi:
     ssid: "Starry-Sky-Fallback"
     password: "12345678"
 
+# 禁用 ESP32-C3 的 IPv6，解决 API 连接失败
+network:
+  enable_ipv6: false
+
 captive_portal:
 
 web_server:
@@ -49,18 +53,18 @@ light:
   - platform: sm16714_led_strip
     id: led_strip
     pin: GPIO4
-    num_leds: 60          # 按实际 SM16714P 芯片/灯板块数改
+    num_leds: 60
     name: "Starry Sky W"
 
     max_refresh_rate: 50ms
 
-    # 硬件关闭 RGB，W 拉满
+    # 关闭 RGB，W 通道拉满
     current_red: 0
     current_green: 0
     current_blue: 0
     current_white: 31
 
-    # 软件再锁一次：RGB 输出 0，W 100%
+    # 软件层再次锁死 RGB，仅输出 W
     color_correct: [0%, 0%, 0%, 100%]
     gamma_correct: 1.0
 
