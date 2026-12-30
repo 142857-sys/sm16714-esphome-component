@@ -29,14 +29,12 @@ ota:
 wifi:
   ssid: "CMCC-bERa"
   password: "tmnhdpxp"
+
   output_power: 8.5dB
 
-  # 断网不重启
+  # 关键：断网不重启，且热点不因超时关闭
   reboot_timeout: 0s
-
-  # 常开热点模式：连上路由器时也保持 AP 开启
-  ap_mode: always_on
-  post_connect_roaming: false
+  ap_timeout: 0s
 
   manual_ip:
     static_ip: 192.168.1.22
