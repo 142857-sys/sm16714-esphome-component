@@ -32,9 +32,8 @@ wifi:
 
   output_power: 8.5dB
 
-  # 关键：断网不重启，且热点不因超时关闭
+  # 断网不重启，保证离线热点可用
   reboot_timeout: 0s
-  ap_timeout: 0s
 
   manual_ip:
     static_ip: 192.168.1.22
@@ -45,6 +44,8 @@ wifi:
   ap:
     ssid: "Starry-Sky-Fallback"
     password: "12345678"
+    # 断网后 10 秒启动热点（放在 ap 块内，不能放 wifi 顶层）
+    ap_timeout: 10s
 
 network:
   enable_ipv6: false
